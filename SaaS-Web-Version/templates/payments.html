@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block heading %}المدفوعات{% endblock %}
+{% block subheading %}كل السندات — بحث بالفترة والفرع، وتصدير Excel{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>سندات القبض</h2>
+    <span class="chip">{{ data.total }} سند</span>
+  </div>
+
+  <form method="get" action="{{ url_for('payments') }}" class="toolbar">
+    <label class="field"><span>من تاريخ</span>
+      <input class="input" type="date" name="from" dir="ltr" value="{{ data.date_from }}"></label>
+    <label class="field"><span>إلى تاريخ</span>
+      <input class="input" type="date" name="to" dir="ltr" value="{{ data.date_to }}"></label>
+    <label class="field"><span>الفرع</span>
+      <select class="input" name="branch">
+        <option value="">كل الفروع</option>
+        {% for branch in branches %}
+          <option value="{{ branch.id }}" {% if data.branch_id == branch.id %}selected{% endif %}>{{ branch.name }}</option>
+        {% endfor %}
+      </select></label>
+    <button class="btn" type="submit">تصفية</button>
+    <a class="btn btn-ghost"
+       href="{{ url_for('payments_export', **{'from': data.date_from, 'to': data.date_to, 'branch': data.branch_id}) }}">تصدير CSV</a>
+  </form>
+
+  {% if not data.rows %}
+    <p class="empty">لا توجد مدفوعات في هذه الفترة.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>رقم السند</th><th>التاريخ</th><th>الطالب</th><th>رقم الطالب</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th>{% if can_edit %}<th></th>{% endif %}</tr>
+      </thead>
+      <tbody>
+        {% for payment in data.rows %}
+          <tr>
+            <td class="mono" dir="ltr">{{ payment.receipt_no }}</td>
+            <td class="mono" dir="ltr">{{ payment.payment_date }}</td>
+            <td>
+              {% if payment.student_id %}
+                <a href="{{ url_for('student_profile', student_id=payment.student_id) }}">{{ payment.student_name }}</a>
+              {% else %}{{ payment.student_name }}{% endif %}
+            </td>
+            <td class="mono" dir="ltr">{{ payment.student_no }}</td>
+            <td class="mono">{{ payment.amount|money }}</td>
+            <td>{{ payment.method_label }}</td>
+            <td>{% if payment.is_cancelled %}<span class="badge low">ملغاة</span>{% else %}<span class="badge ok">سارية</span>{% endif %}</td>
+            {% if can_edit %}
+              <td>
+                {% if not payment.is_cancelled %}
+                  <form method="post" action="{{ url_for('payment_cancel', payment_id=payment.id) }}" class="inline">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <button class="link-btn" type="submit">إلغاء</button>
+                  </form>
+                {% endif %}
+              </td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="pager">
+    <span class="muted">صفحة {{ data.page }} من {{ data.pages }}</span>
+    {% if data.page > 1 %}
+      <a class="btn btn-sm" href="{{ url_for('payments', page=data.page - 1, **{'from': data.date_from, 'to': data.date_to, 'branch': data.branch_id}) }}">السابق</a>
+    {% endif %}
+    {% if data.page < data.pages %}
+      <a class="btn btn-sm" href="{{ url_for('payments', page=data.page + 1, **{'from': data.date_from, 'to': data.date_to, 'branch': data.branch_id}) }}">التالي</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

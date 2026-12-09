@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block heading %}كشف حساب الطالب{% endblock %}
+{% block subheading %}{{ data.student.full_name }} · {{ data.student.branch_name }}{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>بيانات الطالب</h2>
+    <div class="row-actions">
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('students') }}">رجوع</a>
+      {% if can_edit %}
+        <a class="btn btn-sm" href="{{ url_for('student_edit', student_id=data.student.id) }}">تعديل</a>
+      {% endif %}
+      <button class="btn btn-sm" type="button" onclick="window.print()">طباعة</button>
+    </div>
+  </div>
+
+  <div class="info-grid">
+    <div><span>رقم الطالب</span><strong class="mono" dir="ltr">{{ data.student.student_no }}</strong></div>
+    <div><span>الصف / الشعبة</span><strong>{{ data.student.class_name or '—' }}{% if data.student.section_name %} / {{ data.student.section_name }}{% endif %}</strong></div>
+    <div><span>ولي الأمر</span><strong>{{ data.student.guardian_name or '—' }}</strong></div>
+    <div><span>الجوال</span><strong class="mono" dir="ltr">{{ data.student.guardian_phone or '—' }}</strong></div>
+    <div><span>الحالة</span><strong>{{ data.student.status_label }}</strong></div>
+    <div><span>الفرع</span><strong>{{ data.student.branch_name }}</strong></div>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat"><span>إجمالي الرسوم</span><strong>{{ data.totals.fees|money }}</strong></div>
+    <div class="stat"><span>المسدد</span><strong>{{ data.totals.paid|money }}</strong></div>
+    <div class="stat is-alert"><span>المتبقي</span><strong>{{ data.totals.outstanding|money }}</strong></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>الأقساط</h2>
+    <span class="chip">{{ data.installments|length }} قسط</span>
+  </div>
+
+  {% if not data.installments %}
+    <p class="empty">لا توجد أقساط. أضف القسط الأول من النموذج أدناه.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>القسط</th><th>الاستحقاق</th><th>المبلغ</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th>
+          {% if can_edit %}<th>دفع</th>{% endif %}</tr>
+      </thead>
+      <tbody>
+        {% for item in data.installments %}
+          <tr>
+            <td>{{ item.title }}</td>
+            <td class="mono" dir="ltr">{{ item.due_date }}</td>
+            <td class="mono">{{ item.amount|money }}</td>
+            <td class="mono">{{ item.paid_amount|money }}</td>
+            <td class="mono {% if item.remaining > 0 %}is-alert{% endif %}">{{ item.remaining|money }}</td>
+            <td><span class="badge {{ 'ok' if item.status == 'paid' else ('mid' if item.status == 'partial' else 'low') }}">{{ item.status_label }}</span></td>
+            {% if can_edit %}
+            <td>
+              {% if item.status in ('unpaid', 'partial') %}
+                <form method="post" action="{{ url_for('payment_new', student_id=data.student.id) }}" class="inline">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="installment_id" value="{{ item.id }}">
+                  <input class="input input-sm mono" type="number" name="amount" min="1" step="0.01"
+                         value="{{ '%.0f'|format(item.remaining) }}" style="width:110px" required>
+                  <select class="input input-sm" name="method">
+                    {% for code, label in methods.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                  </select>
+                  <button class="btn btn-primary btn-sm" type="submit">تسجيل</button>
+                </form>
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+              {% if item.paid_amount|float == 0 %}
+                <form method="post" action="{{ url_for('installment_delete', installment_id=item.id) }}" class="inline">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="student_id" value="{{ data.student.id }}">
+                  <button class="link-btn" type="submit">حذف</button>
+                </form>
+              {% endif %}
+            </td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if can_edit %}
+  <form method="post" action="{{ url_for('installment_new', student_id=data.student.id) }}" class="form-grid">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <label class="field"><span>عنوان القسط</span>
+      <input class="input" type="text" name="title" maxlength="60" placeholder="القسط الثالث" required></label>
+    <label class="field"><span>تاريخ الاستحقاق</span>
+      <input class="input" type="date" name="due_date" dir="ltr" required></label>
+    <label class="field"><span>المبلغ</span>
+      <input class="input" type="number" name="amount" min="1" step="0.01" required></label>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">إضافة قسط</button></div>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>سجل المدفوعات</h2>
+    <span class="chip">{{ data.payments|length }} سند</span>
+  </div>
+
+  {% if not data.payments %}
+    <p class="empty">لا توجد مدفوعات مسجلة لهذا الطالب.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>رقم السند</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+        {% for payment in data.payments %}
+          <tr>
+            <td class="mono" dir="ltr">{{ payment.receipt_no }}</td>
+            <td class="mono" dir="ltr">{{ payment.payment_date }}</td>
+            <td class="mono">{{ payment.amount|money }}</td>
+            <td>{{ payment.method_label }}</td>
+            <td>{% if payment.is_cancelled %}<span class="badge low">ملغاة</span>{% else %}<span class="badge ok">سارية</span>{% endif %}</td>
+            {% if can_edit and not payment.is_cancelled %}
+              <td>
+                <form method="post" action="{{ url_for('payment_cancel', payment_id=payment.id) }}" class="inline">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <button class="link-btn" type="submit">إلغاء</button>
+                </form>
+              </td>
+            {% elif can_edit %}
+              <td></td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

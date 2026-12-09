@@ -394,3 +394,73 @@ body.auth {
   .branch-grid { grid-template-columns: 1fr; }
   .user-meta { display: none; }
 }
+
+/* ------------------------------ أدوات القوائم ------------------------------ */
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px;
+  padding: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.toolbar .input { min-width: 150px; }
+.toolbar .field { flex: 1 1 150px; }
+.toolbar .btn { flex: none; }
+
+.pager { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+.pager .muted { margin-inline-end: auto; }
+
+.is-alert { color: var(--danger); font-weight: 700; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.info-grid {
+  display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.info-grid > div {
+  display: grid; gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.info-grid span { color: var(--muted); font-size: 11px; }
+.info-grid strong { font-size: 13.5px; }
+
+.stat-row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.stat {
+  display: grid; gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  border-inline-start: 3px solid var(--primary);
+  background: var(--surface);
+}
+.stat span { color: var(--muted); font-size: 11.5px; }
+.stat strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+.stat.is-alert { border-inline-start-color: var(--danger); }
+
+.input-sm { min-height: 34px; padding: 6px 9px; font-size: 12px; }
+.stack-sm { display: grid; gap: 8px; margin-bottom: 10px; }
+
+.details summary { cursor: pointer; list-style: none; }
+.details summary::-webkit-details-marker { display: none; }
+.details-body {
+  display: grid; gap: 10px; margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  min-width: 240px;
+}
+
+.file-pick { display: inline-flex; }
+.file-pick input[type="file"] { display: none; }
+
+/* ------------------------------ الطباعة ------------------------------ */
+@media print {
+  .sidebar, .topbar, .footer, .toolbar, .row-actions, .pager, .form-grid, .flash-stack { display: none !important; }
+  body { background: #fff; }
+  .panel { box-shadow: none; border-color: #ccc; break-inside: avoid; }
+  .content { padding: 0; }
+}

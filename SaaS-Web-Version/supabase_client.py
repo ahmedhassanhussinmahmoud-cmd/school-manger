@@ -86,6 +86,25 @@ def create_auth_user(email: str, password: str, meta: dict | None = None) -> str
     return str(user.id)
 
 
+def update_auth_password(user_id: str, password: str) -> None:
+    """تعيين كلمة مرور جديدة لمستخدم في Supabase Auth (مفتاح الخدمة)."""
+    client = service_client()
+    client.auth.admin.update_user_by_id(user_id, {"password": password})
+
+
+def update_auth_meta(user_id: str, meta: dict) -> None:
+    """تحديث الدور والمدرسة والفرع في app_metadata ليُقرأ في RLS."""
+    client = service_client()
+    payload = {
+        "app_metadata": {
+            "role": meta.get("role"),
+            "school_id": meta.get("school_id"),
+            "branch_id": meta.get("branch_id"),
+        }
+    }
+    client.auth.admin.update_user_by_id(user_id, payload)
+
+
 def upload_logo(school_id: str, data: bytes, filename: str) -> str:
     """رفع شعار المدرسة إلى Bucket عام. يعيد الرابط العام."""
     conf = settings()

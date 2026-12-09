@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block heading %}الطلاب{% endblock %}
+{% block subheading %}بحث وإضافة وتعديل — مع رصيد كل طالب{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>قائمة الطلاب</h2>
+    <span class="chip">{{ data.total }} طالب</span>
+  </div>
+
+  <form method="get" action="{{ url_for('students') }}" class="toolbar">
+    <input class="input" type="search" name="q" value="{{ data.q }}"
+           placeholder="ابحث بالاسم أو رقم الطالب أو ولي الأمر أو الجوال">
+    <select class="input" name="branch">
+      <option value="">كل الفروع</option>
+      {% for branch in branches %}
+        <option value="{{ branch.id }}" {% if data.branch_id == branch.id %}selected{% endif %}>{{ branch.name }}</option>
+      {% endfor %}
+    </select>
+    <select class="input" name="status">
+      <option value="">كل الحالات</option>
+      {% for code, label in statuses.items() %}
+        <option value="{{ code }}" {% if data.status == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn" type="submit">بحث</button>
+    {% if can_edit %}
+      <a class="btn btn-primary" href="{{ url_for('student_new') }}">+ طالب جديد</a>
+    {% endif %}
+  </form>
+
+  {% if not data.rows %}
+    <p class="empty">لا يوجد طلاب مطابقون. أضف طالبًا جديدًا أو غيّر كلمة البحث.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>رقم الطالب</th><th>الاسم</th><th>الصف</th><th>الفرع</th>
+          <th>ولي الأمر</th><th>الجوال</th><th>الرسوم</th><th>المسدد</th>
+          <th>المتأخر</th><th>الحالة</th><th>إجراءات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for student in data.rows %}
+          <tr>
+            <td class="mono" dir="ltr">{{ student.student_no }}</td>
+            <td><a href="{{ url_for('student_profile', student_id=student.id) }}">{{ student.full_name }}</a></td>
+            <td>{{ student.class_name or '—' }}{% if student.section_name %} / {{ student.section_name }}{% endif %}</td>
+            <td>{{ student.branch_name }}</td>
+            <td>{{ student.guardian_name or '—' }}</td>
+            <td class="mono" dir="ltr">{{ student.guardian_phone or '—' }}</td>
+            <td class="mono">{{ student.fees|money }}</td>
+            <td class="mono">{{ student.paid|money }}</td>
+            <td class="mono {% if student.outstanding > 0 %}is-alert{% endif %}">{{ student.outstanding|money }}</td>
+            <td><span class="badge {{ 'ok' if student.status == 'active' else 'mid' }}">{{ student.status_label }}</span></td>
+            <td class="row-actions">
+              <a class="link-btn" href="{{ url_for('student_profile', student_id=student.id) }}">كشف</a>
+              {% if can_edit %}
+                <a class="link-btn" href="{{ url_for('student_edit', student_id=student.id) }}">تعديل</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="pager" aria-label="الصفحات">
+    <span class="muted">صفحة {{ data.page }} من {{ data.pages }}</span>
+    {% if data.page > 1 %}
+      <a class="btn btn-sm" href="{{ url_for('students', q=data.q, branch=data.branch_id, status=data.status, page=data.page - 1) }}">السابق</a>
+    {% endif %}
+    {% if data.page < data.pages %}
+      <a class="btn btn-sm" href="{{ url_for('students', q=data.q, branch=data.branch_id, status=data.status, page=data.page + 1) }}">التالي</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

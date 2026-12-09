@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block heading %}التقارير{% endblock %}
+{% block subheading %}التحصيل لكل فرع، والمقبوضات خلال فترة، مع تصدير Excel{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>تقرير التحصيل</h2>
+    <a class="btn btn-ghost btn-sm"
+       href="{{ url_for('reports_export', **{'from': data.date_from, 'to': data.date_to}) }}">تصدير CSV</a>
+  </div>
+
+  <form method="get" action="{{ url_for('reports') }}" class="toolbar">
+    <label class="field"><span>من تاريخ</span>
+      <input class="input" type="date" name="from" dir="ltr" value="{{ data.date_from }}"></label>
+    <label class="field"><span>إلى تاريخ</span>
+      <input class="input" type="date" name="to" dir="ltr" value="{{ data.date_to }}"></label>
+    <button class="btn btn-primary" type="submit">عرض</button>
+    <span class="muted">اترك التاريخين فارغين لعرض كل الفترات.</span>
+  </form>
+
+  <div class="kpi-grid">
+    <article class="kpi">
+      <span class="kpi-label">الطلاب النشطون</span>
+      <strong class="kpi-value">{{ data.totals.students|num }}</strong>
+      <span class="kpi-meta">{{ data.branches|length }} فرع</span>
+    </article>
+    <article class="kpi">
+      <span class="kpi-label">إجمالي الرسوم</span>
+      <strong class="kpi-value">{{ data.totals.fees|money }}</strong>
+      <span class="kpi-meta">{{ currency_symbol }}</span>
+    </article>
+    <article class="kpi kpi-success">
+      <span class="kpi-label">محصّل خلال الفترة</span>
+      <strong class="kpi-value">{{ data.totals.period_collected|money }}</strong>
+      <span class="kpi-meta">نقدًا {{ data.totals.cash|money }} · بنك {{ data.totals.bank|money }}</span>
+    </article>
+    <article class="kpi kpi-danger">
+      <span class="kpi-label">المتأخر الكلي</span>
+      <strong class="kpi-value">{{ data.totals.outstanding|money }}</strong>
+      <span class="kpi-meta">أقساط غير مسددة</span>
+    </article>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>التفصيل حسب الفرع</h2>
+    <span class="chip">{{ data.branches|length }} فرع</span>
+  </div>
+
+  {% if not data.branches %}
+    <p class="empty">لا توجد فروع في نطاقك.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>المدرسة</th><th>الفرع</th><th>الطلاب</th><th>الرسوم</th><th>المسدد</th><th>المتأخر</th><th>محصّل خلال الفترة</th></tr>
+      </thead>
+      <tbody>
+        {% for branch in data.branches %}
+          <tr>
+            <td>{{ branch.school_name }}</td>
+            <td>{{ branch.branch_name }}</td>
+            <td class="mono">{{ branch.total_students|num }}</td>
+            <td class="mono">{{ branch.total_fees|money }}</td>
+            <td class="mono">{{ branch.total_paid|money }}</td>
+            <td class="mono {% if branch.outstanding > 0 %}is-alert{% endif %}">{{ branch.outstanding|money }}</td>
+            <td class="mono">{{ branch.period_collected|money }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>أحدث المقبوضات</h2>
+    <span class="chip">{{ data.payments|length }} سند</span>
+  </div>
+  {% if not data.payments %}
+    <p class="empty">لا مقبوضات في هذه الفترة.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>رقم السند</th><th>التاريخ</th><th>الطالب</th><th>المبلغ</th><th>الطريقة</th></tr></thead>
+      <tbody>
+        {% for payment in data.payments[:25] %}
+          <tr>
+            <td class="mono" dir="ltr">{{ payment.receipt_no }}</td>
+            <td class="mono" dir="ltr">{{ payment.payment_date }}</td>
+            <td>{{ payment.student_name }}</td>
+            <td class="mono">{{ payment.amount|money }}</td>
+            <td>{{ payment.method_label }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

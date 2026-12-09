@@ -12,13 +12,17 @@
 """
 from __future__ import annotations
 
+import csv
 import hmac
+import io
 import logging
 import os
 import secrets
+import time
 
 from flask import (
     Flask,
+    Response,
     abort,
     flash,
     g,
@@ -36,6 +40,14 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(
 logger = logging.getLogger("school.saas")
 
 PUBLIC_ENDPOINTS = {"login", "healthz", "static"}
+
+# من ينشئ ويعدّل: المشاهدة فقط لا تكتب
+WRITE_ROLES = {"super_admin", "school_admin", "branch_manager", "accountant"}
+
+# حد بسيط لمحاولات الدخول: 8 محاولات كل 10 دقائق لكل عنوان
+_FAILED_LOGINS: dict[str, list[float]] = {}
+_LOGIN_WINDOW = 600
+_LOGIN_MAX = 8
 
 
 def create_app() -> Flask:
@@ -111,9 +123,33 @@ def create_app() -> Flask:
         error = None
         username = ""
         if request.method == "POST":
+            # رمز الجلسة مطلوب حتى في صفحة الدخول (منع CSRF)
+            expected = session.get("csrf_token", "")
+            sent = request.form.get("_csrf_token", "")
+            if not expected or not hmac.compare_digest(expected, sent):
+                return render_template("login.html", username="", error=None,
+                                       page_title="تسجيل الدخول"), 400
+
             username = (request.form.get("username") or "").strip()
             password = request.form.get("password") or ""
+
+            client = (request.headers.get("X-Forwarded-For") or request.remote_addr or "?").split(",")[0].strip()
+            now = time.time()
+            recent = [t for t in _FAILED_LOGINS.get(client, []) if now - t < _LOGIN_WINDOW]
+            if len(recent) >= _LOGIN_MAX:
+                _FAILED_LOGINS[client] = recent
+                return render_template(
+                    "login.html", username=username,
+                    error="محاولات دخول كثيرة. انتظر عشر دقائق ثم أعد المحاولة.",
+                    page_title="تسجيل الدخول",
+                ), 429
+
             user, error = db_service.login(username, password)
+            if not user:
+                recent.append(now)
+                _FAILED_LOGINS[client] = recent
+            else:
+                _FAILED_LOGINS.pop(client, None)
             if user:
                 session.clear()
                 session.permanent = True
@@ -267,6 +303,323 @@ def create_app() -> Flask:
         flash("تم تحديث قفل الشعار." if locked else "تم فتح تعديل الشعار.", "success")
         return redirect(url_for("dev_admin") + "#schools")
 
+    # ===== الطلاب =====
+    def can_write() -> bool:
+        return bool(g.get("user")) and g.user.get("role") in WRITE_ROLES
+
+    @app.get("/students")
+    def students():
+        page = request.args.get("page", 1, type=int)
+        data = db_service.students_page(
+            g.user,
+            q=request.args.get("q", ""),
+            branch_id=request.args.get("branch", ""),
+            status=request.args.get("status", ""),
+            page=page,
+            per_page=15,
+        )
+        return render_template(
+            "students.html",
+            page_title="الطلاب",
+            active="students",
+            data=data,
+            branches=db_service.branch_options(g.user),
+            statuses=db_service.STUDENT_STATUS,
+            can_edit=can_write(),
+        )
+
+    @app.route("/students/new", methods=["GET", "POST"])
+    def student_new():
+        if not can_write():
+            abort(403)
+        if request.method == "POST":
+            try:
+                db_service.student_save(g.user, request.form)
+            except db_service.ServiceError as exc:
+                flash(str(exc), "danger")
+            else:
+                flash("أُضيف الطالب بنجاح.", "success")
+                return redirect(url_for("students"))
+        return render_template(
+            "student_form.html",
+            page_title="إضافة طالب",
+            active="students",
+            student=None,
+            form=request.form,
+            branches=db_service.branch_options(g.user),
+            statuses=db_service.STUDENT_STATUS,
+        )
+
+    @app.route("/students/<student_id>/edit", methods=["GET", "POST"])
+    def student_edit(student_id):
+        if not can_write():
+            abort(403)
+        try:
+            student = db_service.student_get(g.user, student_id)
+        except db_service.ServiceError as exc:
+            abort(404, description=str(exc))
+        if request.method == "POST":
+            try:
+                db_service.student_save(g.user, request.form, student_id=student_id)
+            except db_service.ServiceError as exc:
+                flash(str(exc), "danger")
+            else:
+                flash("حُفظت بيانات الطالب.", "success")
+                return redirect(url_for("student_profile", student_id=student_id))
+        return render_template(
+            "student_form.html",
+            page_title="تعديل طالب",
+            active="students",
+            student=student,
+            form=request.form if request.method == "POST" else student,
+            branches=db_service.branch_options(g.user),
+            statuses=db_service.STUDENT_STATUS,
+        )
+
+    @app.get("/students/<student_id>")
+    def student_profile(student_id):
+        try:
+            data = db_service.student_statement(g.user, student_id)
+        except db_service.ServiceError as exc:
+            abort(404, description=str(exc))
+        return render_template(
+            "student_profile.html",
+            page_title="كشف حساب الطالب",
+            active="students",
+            data=data,
+            can_edit=can_write(),
+            methods=db_service.PAYMENT_METHODS,
+            statuses=db_service.INSTALLMENT_STATUS,
+        )
+
+    @app.post("/students/<student_id>/delete")
+    def student_delete(student_id):
+        if not can_write():
+            abort(403)
+        try:
+            db_service.student_delete(g.user, student_id)
+        except db_service.ServiceError as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("student_profile", student_id=student_id))
+        flash("حُذف الطالب وكل أقساطه.", "success")
+        return redirect(url_for("students"))
+
+    @app.post("/students/<student_id>/installments/new")
+    def installment_new(student_id):
+        if not can_write():
+            abort(403)
+        form = dict(request.form)
+        form["student_id"] = student_id
+        try:
+            db_service.installment_create(g.user, form)
+        except db_service.ServiceError as exc:
+            flash(str(exc), "danger")
+        else:
+            flash("أُضيف القسط.", "success")
+        return redirect(url_for("student_profile", student_id=student_id))
+
+    @app.post("/installments/<installment_id>/delete")
+    def installment_delete(installment_id):
+        if not can_write():
+            abort(403)
+        back = request.form.get("student_id") or url_for("students")
+        try:
+            db_service.installment_delete(g.user, installment_id)
+        except db_service.ServiceError as exc:
+            flash(str(exc), "danger")
+        else:
+            flash("حُذف القسط.", "success")
+        return redirect(back)
+
+    @app.post("/students/<student_id>/payments/new")
+    def payment_new(student_id):
+        if not can_write():
+            abort(403)
+        try:
+            payment = db_service.payment_create(g.user, request.form)
+        except db_service.ServiceError as exc:
+            flash(str(exc), "danger")
+        else:
+            flash(f"سُجلت دفعة {payment['amount']:,.0f} — سند {payment['receipt_no']}.", "success")
+        return redirect(url_for("student_profile", student_id=student_id))
+
+    # ===== المدفوعات =====
+    @app.get("/payments")
+    def payments():
+        data = db_service.payments_page(
+            g.user,
+            date_from=request.args.get("from", ""),
+            date_to=request.args.get("to", ""),
+            branch_id=request.args.get("branch", ""),
+            page=request.args.get("page", 1, type=int),
+        )
+        return render_template(
+            "payments.html",
+            page_title="المدفوعات",
+            active="payments",
+            data=data,
+            branches=db_service.branch_options(g.user),
+            can_edit=can_write(),
+        )
+
+    @app.post("/payments/<payment_id>/cancel")
+    def payment_cancel(payment_id):
+        if not can_write():
+            abort(403)
+        try:
+            db_service.payment_cancel(g.user, payment_id)
+        except db_service.ServiceError as exc:
+            flash(str(exc), "danger")
+        else:
+            flash("أُلغيت الدفعة وأُعيد المتبقي إلى القسط.", "success")
+        return redirect(url_for("payments"))
+
+    @app.get("/payments/export.csv")
+    def payments_export():
+        rows = db_service.payments_export(
+            g.user,
+            date_from=request.args.get("from", ""),
+            date_to=request.args.get("to", ""),
+            branch_id=request.args.get("branch", ""),
+        )
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(["رقم السند", "التاريخ", "الطالب", "رقم الطالب", "المبلغ", "الطريقة", "ملغاة"])
+        for row in rows:
+            writer.writerow([
+                row.get("receipt_no", ""),
+                row.get("payment_date", ""),
+                row.get("student_name", ""),
+                row.get("student_no", ""),
+                row.get("amount", ""),
+                row.get("method_label", ""),
+                "نعم" if row.get("is_cancelled") else "لا",
+            ])
+        return _csv_response(buffer.getvalue(), "payments.csv")
+
+    # ===== التقارير =====
+    @app.get("/reports")
+    def reports():
+        data = db_service.reports(
+            g.user,
+            date_from=request.args.get("from", ""),
+            date_to=request.args.get("to", ""),
+        )
+        return render_template(
+            "reports.html", page_title="التقارير", active="reports", data=data
+        )
+
+    @app.get("/reports/export.csv")
+    def reports_export():
+        data = db_service.reports(
+            g.user,
+            date_from=request.args.get("from", ""),
+            date_to=request.args.get("to", ""),
+        )
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(["المدرسة", "الفرع", "الطلاب", "الرسوم", "المسدد", "المتأخر", "محصّل خلال الفترة"])
+        for branch in data["branches"]:
+            writer.writerow([
+                branch.get("school_name", ""), branch.get("branch_name", ""),
+                branch.get("total_students", 0), branch.get("total_fees", 0),
+                branch.get("total_paid", 0), branch.get("outstanding", 0),
+                branch.get("period_collected", 0),
+            ])
+        writer.writerow([])
+        writer.writerow(["الإجمالي", "", data["totals"]["students"], data["totals"]["fees"],
+                         data["totals"]["all_paid"], data["totals"]["outstanding"],
+                         data["totals"]["period_collected"]])
+        return _csv_response(buffer.getvalue(), "report.csv")
+
+    # ===== إدارة المستخدمين =====
+    @app.get("/users")
+    def users():
+        if g.user.get("role") not in ("super_admin", "school_admin"):
+            abort(403)
+        return render_template(
+            "users.html",
+            page_title="المستخدمون",
+            active="users",
+            users=db_service.users_manageable(g.user),
+            branches=db_service.branch_options(g.user),
+            schools=db_service.visible_schools(g.user),
+            roles=db_service.ROLE_LABELS,
+        )
+
+    @app.post("/users/<user_id>/update")
+    def user_update(user_id):
+        try:
+            db_service.user_update(g.user, user_id, request.form)
+        except db_service.ServiceError as exc:
+            flash(str(exc), "danger")
+        else:
+            flash("حُدّثت بيانات المستخدم.", "success")
+        return redirect(url_for("users"))
+
+    @app.post("/users/<user_id>/toggle")
+    def user_toggle(user_id):
+        active = request.form.get("active") == "1"
+        try:
+            db_service.user_toggle(g.user, user_id, active)
+        except db_service.ServiceError as exc:
+            flash(str(exc), "danger")
+        else:
+            flash("حُدّثت حالة الحساب.", "success")
+        return redirect(url_for("users"))
+
+    @app.post("/users/<user_id>/password")
+    def user_password(user_id):
+        try:
+            db_service.user_reset_password(g.user, user_id, request.form.get("password", ""))
+        except db_service.ServiceError as exc:
+            flash(str(exc), "danger")
+        else:
+            flash("عُيّنت كلمة المرور الجديدة.", "success")
+        return redirect(url_for("users"))
+
+    # ===== تعديل مدرسة / فرع =====
+    @app.route("/dev-admin/schools/<school_id>/edit", methods=["GET", "POST"])
+    def dev_school_edit(school_id):
+        if not dev_unlocked():
+            abort(403)
+        try:
+            school = db_service.school_get(school_id)
+        except db_service.ServiceError as exc:
+            abort(404, description=str(exc))
+        if request.method == "POST":
+            try:
+                db_service.school_update(school_id, request.form.get("name", ""), request.form.get("region", ""))
+            except db_service.ServiceError as exc:
+                flash(str(exc), "danger")
+            else:
+                flash("حُفظت بيانات المدرسة.", "success")
+                return redirect(url_for("dev_admin") + "#schools")
+        return render_template("dev_edit.html", page_title="تعديل مدرسة", active="dev",
+                               kind="school", item=school)
+
+    @app.route("/dev-admin/branches/<branch_id>/edit", methods=["GET", "POST"])
+    def dev_branch_edit(branch_id):
+        if not dev_unlocked():
+            abort(403)
+        try:
+            branch = db_service.branch_get(branch_id)
+        except db_service.ServiceError as exc:
+            abort(404, description=str(exc))
+        if request.method == "POST":
+            try:
+                db_service.branch_update(
+                    branch_id, request.form.get("name", ""),
+                    request.form.get("city", ""), request.form.get("code", ""),
+                )
+            except db_service.ServiceError as exc:
+                flash(str(exc), "danger")
+            else:
+                flash("حُفظت بيانات الفرع.", "success")
+                return redirect(url_for("dev_admin") + "#branches")
+        return render_template("dev_edit.html", page_title="تعديل فرع", active="dev",
+                               kind="branch", item=branch)
+
     # ===== الأخطاء =====
     @app.errorhandler(400)
     def handle_400(error):
@@ -282,6 +635,11 @@ def create_app() -> Flask:
     def handle_404(error):
         return render_template("error.html", code=404, title="الصفحة غير موجودة",
                                message="الرابط الذي فتحته غير موجود."), 404
+
+    @app.errorhandler(405)
+    def handle_405(error):
+        return render_template("error.html", code=405, title="طريقة غير مسموحة",
+                               message="هذا الإجراء لا يقبل هذه الطريقة. ارجع للصفحة السابقة."), 405
 
     @app.errorhandler(500)
     def handle_500(error):
@@ -307,6 +665,13 @@ def _csrf_token() -> str:
         token = secrets.token_urlsafe(32)
         session["csrf_token"] = token
     return token
+
+
+def _csv_response(text: str, filename: str) -> Response:
+    """ملف CSV بترميز يفهمه Excel العربي (BOM)."""
+    response = Response("\ufeff" + text, mimetype="text/csv; charset=utf-8")
+    response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
 
 
 app = create_app()

@@ -21,6 +21,20 @@
         <a class="nav-item {% if active == 'dashboard' %}is-active{% endif %}" href="{{ url_for('dashboard') }}">
           <span class="nav-icon">▤</span> لوحة التحكم
         </a>
+        <a class="nav-item {% if active == 'students' %}is-active{% endif %}" href="{{ url_for('students') }}">
+          <span class="nav-icon">☰</span> الطلاب
+        </a>
+        <a class="nav-item {% if active == 'payments' %}is-active{% endif %}" href="{{ url_for('payments') }}">
+          <span class="nav-icon">₪</span> المدفوعات
+        </a>
+        <a class="nav-item {% if active == 'reports' %}is-active{% endif %}" href="{{ url_for('reports') }}">
+          <span class="nav-icon">▦</span> التقارير
+        </a>
+        {% if current_user and current_user.role in ('super_admin', 'school_admin') %}
+          <a class="nav-item {% if active == 'users' %}is-active{% endif %}" href="{{ url_for('users') }}">
+            <span class="nav-icon">☺</span> المستخدمون
+          </a>
+        {% endif %}
         {% if current_user and current_user.role == 'super_admin' %}
           <a class="nav-item {% if active == 'dev' %}is-active{% endif %}" href="{{ url_for('dev_admin') }}">
             <span class="nav-icon">⚙</span> لوحة المطوّر

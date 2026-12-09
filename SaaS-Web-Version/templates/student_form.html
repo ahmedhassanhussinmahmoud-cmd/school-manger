@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block heading %}{{ page_title }}{% endblock %}
+{% block subheading %}البيانات الأساسية وبيانات ولي الأمر{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>{{ 'تعديل بيانات الطالب' if student else 'طالب جديد' }}</h2>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('students') }}">رجوع للقائمة</a>
+  </div>
+
+  <form method="post" class="form-grid"
+        action="{{ url_for('student_edit', student_id=student.id) if student else url_for('student_new') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+    <label class="field"><span>اسم الطالب *</span>
+      <input class="input" type="text" name="full_name" required maxlength="120"
+             value="{{ form.get('full_name', '') }}"></label>
+
+    <label class="field"><span>رقم الطالب (اختياري)</span>
+      <input class="input" type="text" name="student_no" dir="ltr" maxlength="30"
+             value="{{ form.get('student_no', '') }}"></label>
+
+    <label class="field"><span>الفرع *</span>
+      <select class="input" name="branch_id" required>
+        <option value="">— اختر —</option>
+        {% for branch in branches %}
+          <option value="{{ branch.id }}" {% if form.get('branch_id') == branch.id %}selected{% endif %}>{{ branch.name }}</option>
+        {% endfor %}
+      </select></label>
+
+    <label class="field"><span>الصف</span>
+      <input class="input" type="text" name="class_name" maxlength="40"
+             value="{{ form.get('class_name') or '' }}"></label>
+
+    <label class="field"><span>الشعبة</span>
+      <input class="input" type="text" name="section_name" maxlength="20"
+             value="{{ form.get('section_name') or '' }}"></label>
+
+    <label class="field"><span>الجنس</span>
+      <select class="input" name="gender">
+        <option value="">— غير محدد —</option>
+        <option value="male" {% if form.get('gender') == 'male' %}selected{% endif %}>ذكر</option>
+        <option value="female" {% if form.get('gender') == 'female' %}selected{% endif %}>أنثى</option>
+      </select></label>
+
+    <label class="field"><span>اسم ولي الأمر</span>
+      <input class="input" type="text" name="guardian_name" maxlength="120"
+             value="{{ form.get('guardian_name') or '' }}"></label>
+
+    <label class="field"><span>جوال ولي الأمر</span>
+      <input class="input" type="text" name="guardian_phone" dir="ltr" maxlength="30"
+             value="{{ form.get('guardian_phone') or '' }}"></label>
+
+    <label class="field"><span>تاريخ التسجيل</span>
+      <input class="input" type="date" name="enrollment_date" dir="ltr"
+             value="{{ form.get('enrollment_date') or '' }}"></label>
+
+    <label class="field"><span>الحالة</span>
+      <select class="input" name="status">
+        {% for code, label in statuses.items() %}
+          <option value="{{ code }}" {% if (form.get('status') or 'active') == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select></label>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">حفظ</button>
+      <a class="btn btn-ghost" href="{{ url_for('students') }}">إلغاء</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -22,7 +22,7 @@
   <div class="table-wrap">
     <table class="table">
       <thead>
-        <tr><th>المدرسة</th><th>المنطقة</th><th>الفروع</th><th>الشعار</th><th>رفع شعار</th></tr>
+        <tr><th>المدرسة</th><th>المنطقة</th><th>الفروع</th><th>الشعار</th><th>رفع شعار</th><th></th></tr>
       </thead>
       <tbody>
         {% for school in schools %}
@@ -56,10 +56,14 @@
               <form method="post" action="{{ url_for('dev_upload_logo', school_id=school.id) }}"
                     enctype="multipart/form-data" class="inline">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <input class="input input-file" type="file" name="logo" accept="image/*" required>
+                <label class="file-pick">
+                  <input type="file" name="logo" accept="image/*" required>
+                  <span class="btn btn-sm">اختيار ملف</span>
+                </label>
                 <button class="btn btn-sm" type="submit">رفع</button>
               </form>
             </td>
+            <td><a class="link-btn" href="{{ url_for('dev_school_edit', school_id=school.id) }}">تعديل</a></td>
           </tr>
         {% endfor %}
       </tbody>
@@ -89,7 +93,7 @@
 
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>الفرع</th><th>المدرسة</th><th>المدينة</th><th>الرمز</th><th>الحالة</th></tr></thead>
+      <thead><tr><th>الفرع</th><th>المدرسة</th><th>المدينة</th><th>الرمز</th><th>الحالة</th><th></th></tr></thead>
       <tbody>
         {% for branch in branches %}
           <tr>
@@ -97,7 +101,8 @@
             <td>{% for school in schools %}{% if school.id == branch.school_id %}{{ school.name }}{% endif %}{% endfor %}</td>
             <td>{{ branch.city or '—' }}</td>
             <td class="mono" dir="ltr">{{ branch.code }}</td>
-            <td><span class="badge ok">{{ 'نشط' if branch.is_active else 'موقوف' }}</span></td>
+            <td><span class="badge {{ 'ok' if branch.is_active else 'low' }}">{{ 'نشط' if branch.is_active else 'موقوف' }}</span></td>
+            <td><a class="link-btn" href="{{ url_for('dev_branch_edit', branch_id=branch.id) }}">تعديل</a></td>
           </tr>
         {% endfor %}
       </tbody>

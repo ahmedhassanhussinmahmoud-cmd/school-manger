@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block heading %}المستخدمون{% endblock %}
+{% block subheading %}الأدوار والحالة وكلمات المرور{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>مستخدمو النظام</h2>
+    <span class="chip">{{ users|length }} مستخدم</span>
+  </div>
+
+  {% if not users %}
+    <p class="empty">لا يوجد مستخدمون في نطاقك.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>المستخدم</th><th>الاسم</th><th>الدور</th><th>المدرسة</th><th>الفرع</th><th>الحالة</th><th>إجراءات</th></tr>
+      </thead>
+      <tbody>
+        {% for item in users %}
+          <tr>
+            <td class="mono" dir="ltr">{{ item.username }}</td>
+            <td>{{ item.full_name }}</td>
+            <td><span class="badge {{ 'danger' if item.role == 'super_admin' else 'mid' }}">{{ roles.get(item.role, item.role) }}</span></td>
+            <td>{% if item.school_id %}{% for school in schools %}{% if school.id == item.school_id %}{{ school.name }}{% endif %}{% endfor %}{% else %}كل المدارس{% endif %}</td>
+            <td>{% if item.branch_id %}{% for branch in branches %}{% if branch.id == item.branch_id %}{{ branch.name }}{% endif %}{% endfor %}{% else %}—{% endif %}</td>
+            <td>{% if item.is_active %}<span class="badge ok">نشط</span>{% else %}<span class="badge low">موقوف</span>{% endif %}</td>
+            <td>
+              {% if item.role != 'super_admin' %}
+              <details class="details">
+                <summary class="link-btn">إدارة</summary>
+                <div class="details-body">
+                  <form method="post" action="{{ url_for('user_update', user_id=item.id) }}" class="stack-sm">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <label class="field"><span>الاسم الكامل</span>
+                      <input class="input input-sm" type="text" name="full_name" value="{{ item.full_name }}" maxlength="120" required></label>
+                    <label class="field"><span>الدور</span>
+                      <select class="input input-sm" name="role">
+                        {% for code, label in roles.items() %}
+                          {% if code != 'super_admin' %}
+                            <option value="{{ code }}" {% if item.role == code %}selected{% endif %}>{{ label }}</option>
+                          {% endif %}
+                        {% endfor %}
+                      </select></label>
+                    <label class="field"><span>المدرسة</span>
+                      <select class="input input-sm" name="school_id">
+                        {% for school in schools %}
+                          <option value="{{ school.id }}" {% if item.school_id == school.id %}selected{% endif %}>{{ school.name }}</option>
+                        {% endfor %}
+                      </select></label>
+                    <label class="field"><span>الفرع (مدير الفرع)</span>
+                      <select class="input input-sm" name="branch_id">
+                        <option value="">— بدون —</option>
+                        {% for branch in branches %}
+                          <option value="{{ branch.id }}" {% if item.branch_id == branch.id %}selected{% endif %}>{{ branch.name }}</option>
+                        {% endfor %}
+                      </select></label>
+                    <button class="btn btn-primary btn-sm" type="submit">حفظ</button>
+                  </form>
+
+                  <form method="post" action="{{ url_for('user_password', user_id=item.id) }}" class="stack-sm">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <label class="field"><span>كلمة مرور جديدة</span>
+                      <input class="input input-sm" type="password" name="password" minlength="8" maxlength="72"
+                             autocomplete="new-password" required></label>
+                    <button class="btn btn-sm" type="submit">تعيين كلمة المرور</button>
+                  </form>
+
+                  <form method="post" action="{{ url_for('user_toggle', user_id=item.id) }}" class="inline">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="active" value="{{ '0' if item.is_active else '1' }}">
+                    <button class="btn btn-sm" type="submit">{{ 'إيقاف الحساب' if item.is_active else 'تنشيط الحساب' }}</button>
+                  </form>
+                </div>
+              </details>
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
