@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>دخول المطوّر</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="auth">
+  <div class="gate">
+    <section class="auth-card">
+      <span class="brand-mark lg">⚙</span>
+      <h1>لوحة المطوّر</h1>
+      <p class="muted">منطقة محمية. أدخل كلمة المرور الرئيسية للمتابعة.</p>
+      {% if error %}<div class="flash flash-danger">{{ error }}</div>{% endif %}
+      <form method="post" action="{{ url_for('dev_admin') }}" class="stack">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label class="field">
+          <span>كلمة المرور الرئيسية</span>
+          <input class="input" type="password" name="master_password" required autofocus autocomplete="off">
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">فتح لوحة المطوّر</button>
+      </form>
+      <p class="auth-note"><a href="{{ url_for('dashboard') if current_user else url_for('login') }}">رجوع</a></p>
+    </section>
+  </div>
+</body>
+</html>

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block heading %}
+  {% if current_user.role == 'super_admin' %}لوحة مدير النظام{% else %}لوحة المدرسة{% endif %}
+{% endblock %}
+{% block subheading %}
+  {% if current_user.role == 'super_admin' %}
+    كل المدارس والفروع: الطلاب، الرسوم، المسدد، والمتأخر
+  {% else %}
+    ملخص فروع مدرستك
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="kpi-grid" aria-label="الملخص العام">
+  <article class="kpi">
+    <span class="kpi-label">الطلاب النشطون</span>
+    <strong class="kpi-value">{{ data.totals.students|num }}</strong>
+    <span class="kpi-meta">{{ data.totals.branches|num }} فرعًا في {{ data.totals.schools|num }} مدرسة</span>
+  </article>
+  <article class="kpi">
+    <span class="kpi-label">إجمالي الرسوم</span>
+    <strong class="kpi-value">{{ data.totals.fees|money }}</strong>
+    <span class="kpi-meta">{{ currency_symbol }}</span>
+  </article>
+  <article class="kpi kpi-success">
+    <span class="kpi-label">المحصّل</span>
+    <strong class="kpi-value">{{ data.totals.paid|money }}</strong>
+    <span class="kpi-meta">نسبة التحصيل {{ '%.1f'|format(data.totals.collection_rate) }}%</span>
+  </article>
+  <article class="kpi kpi-danger">
+    <span class="kpi-label">المتأخر</span>
+    <strong class="kpi-value">{{ data.totals.outstanding|money }}</strong>
+    <span class="kpi-meta">أقساط غير مسددة</span>
+  </article>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>بطاقات الفروع</h2>
+    <span class="chip">{{ data.branches|length }} فرع</span>
+  </div>
+
+  {% if not data.branches %}
+    <p class="empty">لا توجد فروع بعد. أضف مدرسة وفرعًا من لوحة المطوّر.</p>
+  {% endif %}
+
+  <div class="branch-grid">
+    {% for branch in data.branches %}
+      {% set rate = (branch.total_paid / branch.total_fees * 100) if branch.total_fees else 0 %}
+      <article class="branch-card">
+        <header class="branch-head">
+          <div>
+            <h3>{{ branch.branch_name }}</h3>
+            <p class="muted">{{ branch.school_name }} · {{ branch.city or '—' }}</p>
+          </div>
+          <span class="chip chip-sm">{{ branch.code }}</span>
+        </header>
+
+        <div class="branch-stats">
+          <div><span>الطلاب</span><strong>{{ branch.total_students|num }}</strong></div>
+          <div><span>الرسوم</span><strong>{{ branch.total_fees|money }}</strong></div>
+          <div><span>المسدد</span><strong>{{ branch.total_paid|money }}</strong></div>
+          <div class="is-alert"><span>المتأخر</span><strong>{{ branch.outstanding|money }}</strong></div>
+        </div>
+
+        <div class="bar" role="img" aria-label="نسبة التحصيل {{ '%.1f'|format(rate) }}%">
+          <span style="width: {{ '%.1f'|format(rate) }}%"></span>
+        </div>
+        <footer class="branch-foot">
+          <span class="muted">{{ '%.1f'|format(rate) }}% محصّل</span>
+          <span class="badge {{ 'ok' if rate >= 85 else ('mid' if rate >= 60 else 'low') }}">{{ branch.status_label }}</span>
+        </footer>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+
+{% if current_user.role == 'super_admin' %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>المدارس</h2>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('dev_admin') }}">إدارة المدارس</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>المدرسة</th><th>المنطقة</th><th>الفروع</th><th>الرابط</th></tr>
+      </thead>
+      <tbody>
+        {% for school in data.schools.values() %}
+          <tr>
+            <td>{{ school.name }}</td>
+            <td>{{ school.region or '—' }}</td>
+            <td>{{ data.branches | selectattr('school_id', 'equalto', school.id) | list | length }}</td>
+            <td class="mono" dir="ltr">/{{ school.slug }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

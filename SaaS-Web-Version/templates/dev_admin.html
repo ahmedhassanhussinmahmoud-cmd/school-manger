@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block subheading %}إدارة المدارس والفروع والمستخدمين — الوصول بكلمة المرور الرئيسية فقط{% endblock %}
+
+{% block content %}
+<div class="dev-tabs">
+  <a href="#schools">المدارس</a>
+  <a href="#branches">الفروع</a>
+  <a href="#users">المستخدمون</a>
+  <form method="post" action="{{ url_for('dev_lock') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-ghost btn-sm" type="submit">قفل اللوحة</button>
+  </form>
+</div>
+
+<!-- ===================== المدارس ===================== -->
+<section class="panel" id="schools">
+  <div class="panel-head">
+    <h2>المدارس</h2>
+    <span class="chip">{{ schools|length }} مدرسة</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>المدرسة</th><th>المنطقة</th><th>الفروع</th><th>الشعار</th><th>رفع شعار</th></tr>
+      </thead>
+      <tbody>
+        {% for school in schools %}
+          <tr>
+            <td>
+              <div class="school-cell">
+                {% if school.logo_url %}
+                  <img class="logo" src="{{ school.logo_url }}" alt="شعار {{ school.name }}">
+                {% else %}
+                  <span class="logo logo-empty">{{ school.name|initials }}</span>
+                {% endif %}
+                <div>
+                  <strong>{{ school.name }}</strong>
+                  <small class="mono" dir="ltr">/{{ school.slug }}</small>
+                </div>
+              </div>
+            </td>
+            <td>{{ school.region or '—' }}</td>
+            <td>{{ school.branches_count }}</td>
+            <td>
+              <span class="badge {{ 'ok' if school.logo_locked else 'mid' }}">
+                {{ 'مقفل' if school.logo_locked else 'مفتوح' }}
+              </span>
+              <form method="post" action="{{ url_for('dev_logo_lock', school_id=school.id) }}" class="inline">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="locked" value="{{ '0' if school.logo_locked else '1' }}">
+                <button class="link-btn" type="submit">{{ 'فتح' if school.logo_locked else 'قفل' }}</button>
+              </form>
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('dev_upload_logo', school_id=school.id) }}"
+                    enctype="multipart/form-data" class="inline">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input class="input input-file" type="file" name="logo" accept="image/*" required>
+                <button class="btn btn-sm" type="submit">رفع</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <form method="post" action="{{ url_for('dev_create_school') }}" class="form-grid">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <label class="field"><span>اسم المدرسة</span>
+      <input class="input" type="text" name="name" required maxlength="120" placeholder="مدارس النيل"></label>
+    <label class="field"><span>المنطقة</span>
+      <input class="input" type="text" name="region" maxlength="60" placeholder="الخرطوم"></label>
+    <label class="field"><span>الرابط المختصر (اختياري)</span>
+      <input class="input" type="text" name="slug" maxlength="40" dir="ltr" placeholder="blue-nile"></label>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">إضافة مدرسة</button>
+    </div>
+  </form>
+</section>
+
+<!-- ===================== الفروع ===================== -->
+<section class="panel" id="branches">
+  <div class="panel-head">
+    <h2>الفروع</h2>
+    <span class="chip">{{ branches|length }} فرع</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>الفرع</th><th>المدرسة</th><th>المدينة</th><th>الرمز</th><th>الحالة</th></tr></thead>
+      <tbody>
+        {% for branch in branches %}
+          <tr>
+            <td>{{ branch.name }}</td>
+            <td>{% for school in schools %}{% if school.id == branch.school_id %}{{ school.name }}{% endif %}{% endfor %}</td>
+            <td>{{ branch.city or '—' }}</td>
+            <td class="mono" dir="ltr">{{ branch.code }}</td>
+            <td><span class="badge ok">{{ 'نشط' if branch.is_active else 'موقوف' }}</span></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <form method="post" action="{{ url_for('dev_create_branch') }}" class="form-grid">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <label class="field"><span>المدرسة</span>
+      <select class="input" name="school_id" required>
+        <option value="">— اختر —</option>
+        {% for school in schools %}<option value="{{ school.id }}">{{ school.name }}</option>{% endfor %}
+      </select></label>
+    <label class="field"><span>اسم الفرع</span>
+      <input class="input" type="text" name="name" required maxlength="120" placeholder="فرع أم درمان"></label>
+    <label class="field"><span>المدينة</span>
+      <input class="input" type="text" name="city" maxlength="60"></label>
+    <label class="field"><span>الرمز</span>
+      <input class="input" type="text" name="code" maxlength="20" dir="ltr" placeholder="KRT-02"></label>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">إضافة فرع</button>
+    </div>
+  </form>
+</section>
+
+<!-- ===================== المستخدمون ===================== -->
+<section class="panel" id="users">
+  <div class="panel-head">
+    <h2>المستخدمون</h2>
+    <span class="chip">{{ users|length }} مستخدم</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>المستخدم</th><th>الاسم</th><th>الدور</th><th>المدرسة</th><th>الفرع</th><th>الحالة</th></tr></thead>
+      <tbody>
+        {% for user in users %}
+          <tr>
+            <td class="mono" dir="ltr">{{ user.username }}</td>
+            <td>{{ user.full_name }}</td>
+            <td><span class="badge {{ 'danger' if user.role == 'super_admin' else 'mid' }}">{{ role_labels.get(user.role, user.role) }}</span></td>
+            <td>{% for school in schools %}{% if school.id == user.school_id %}{{ school.name }}{% endif %}{% endfor %}{% if not user.school_id %}كل المدارس{% endif %}</td>
+            <td>{% for branch in branches %}{% if branch.id == user.branch_id %}{{ branch.name }}{% endif %}{% endfor %}{% if not user.branch_id %}—{% endif %}</td>
+            <td><span class="badge ok">{{ 'نشط' if user.is_active else 'موقوف' }}</span></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <form method="post" action="{{ url_for('dev_create_user') }}" class="form-grid">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <label class="field"><span>اسم المستخدم</span>
+      <input class="input" type="text" name="username" required dir="ltr" maxlength="32" placeholder="manager2"></label>
+    <label class="field"><span>الاسم الكامل</span>
+      <input class="input" type="text" name="full_name" required maxlength="120"></label>
+    <label class="field"><span>البريد الإلكتروني</span>
+      <input class="input" type="email" name="email" required dir="ltr" maxlength="120"></label>
+    <label class="field"><span>كلمة المرور</span>
+      <input class="input" type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+    <label class="field"><span>الدور</span>
+      <select class="input" name="role" required>
+        {% for code in ['school_admin', 'branch_manager', 'accountant', 'viewer'] %}
+          <option value="{{ code }}">{{ role_labels.get(code, code) }}</option>
+        {% endfor %}
+      </select></label>
+    <label class="field"><span>المدرسة</span>
+      <select class="input" name="school_id">
+        <option value="">— اختر —</option>
+        {% for school in schools %}<option value="{{ school.id }}">{{ school.name }}</option>{% endfor %}
+      </select></label>
+    <label class="field"><span>الفرع (لمدير الفرع)</span>
+      <select class="input" name="branch_id">
+        <option value="">— بدون —</option>
+        {% for branch in branches %}<option value="{{ branch.id }}">{{ branch.name }}</option>{% endfor %}
+      </select></label>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">إنشاء مستخدم</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}الرمز {{ code }}{% endblock %}
+{% block content %}
+<section class="panel center">
+  <p class="error-code">{{ code }}</p>
+  <p>{{ message }}</p>
+  <a class="btn btn-primary" href="{{ url_for('dashboard') if current_user else url_for('login') }}">رجوع</a>
+</section>
+{% endblock %}
