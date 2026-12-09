@@ -67,10 +67,12 @@ def login(username_or_email: str, password: str) -> tuple[dict | None, str | Non
             return {k: v for k, v in user.items() if k != "password_hash"}, None
         return None, "اسم المستخدم غير موجود."
 
-    query = _db().table("school_users").select("*")
     profile = None
     for column in ("username", "email"):
-        found = _rows(query.eq(column, value).limit(1).execute())
+        # استعلام جديد لكل عمود: مُنشئ الاستعلام يتجمّع لو أُعيد استخدامه
+        found = _rows(
+            _db().table("school_users").select("*").eq(column, value).limit(1).execute()
+        )
         if found:
             profile = found[0]
             break
