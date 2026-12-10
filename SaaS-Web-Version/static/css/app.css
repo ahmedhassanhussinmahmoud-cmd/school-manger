@@ -457,6 +457,53 @@ body.auth {
 .file-pick { display: inline-flex; }
 .file-pick input[type="file"] { display: none; }
 
+/* ------------------------------ الدخول — تصميم 2026 ------------------------------ */
+.auth-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  text-align: start;
+}
+.auth-features strong { display: block; color: #fff; font-size: 12.5px; font-weight: 700; }
+.auth-features small { display: block; color: #9fb9cf; font-size: 11.5px; line-height: 1.6; margin-top: 2px; }
+.feat-dot {
+  width: 8px; height: 8px; flex: none; margin-top: 7px;
+  border-radius: 50%;
+  background: #14b8a6;
+  box-shadow: 0 0 0 4px rgba(20, 184, 166, .16);
+}
+.auth-card-head { display: grid; gap: 4px; margin-bottom: 4px; }
+
+.input-wrap { position: relative; display: block; }
+.input.has-icon { padding-inline-start: 40px; }
+.input.has-eye { padding-inline-end: 46px; }
+.input-icon {
+  position: absolute; inset-inline-start: 13px; top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  display: grid; place-items: center;
+  pointer-events: none;
+}
+.eye-btn {
+  position: absolute; inset-inline-end: 6px; top: 50%;
+  transform: translateY(-50%);
+  display: grid; place-items: center;
+  width: 32px; height: 32px;
+  padding: 0;
+  border: 0; border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.eye-btn:hover { background: var(--surface-2); color: var(--primary-strong); }
+.eye-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.eye-btn .eye-off { display: none; }
+.eye-btn.is-on .eye-open { display: none; }
+.eye-btn.is-on .eye-off { display: block; }
+
+.btn-lg { min-height: 46px; font-size: 14px; }
+.brand-mark svg { display: block; }
+
 /* ------------------------------ الطباعة ------------------------------ */
 @media print {
   .sidebar, .topbar, .footer, .toolbar, .row-actions, .pager, .form-grid, .flash-stack { display: none !important; }
