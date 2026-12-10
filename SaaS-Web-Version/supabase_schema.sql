@@ -94,6 +94,7 @@ create table if not exists public.payments (
     school_id uuid not null references public.schools(id) on delete cascade,
     branch_id uuid not null references public.branches(id) on delete cascade,
     student_id uuid references public.students(id) on delete set null,
+    installment_id uuid references public.installments(id) on delete set null,
     receipt_no text not null,
     amount numeric(14, 2) not null check (amount > 0),
     method text not null default 'cash' check (method in ('cash', 'bank')),
@@ -104,6 +105,7 @@ create table if not exists public.payments (
     unique (school_id, receipt_no)
 );
 create index if not exists idx_payments_branch on public.payments(branch_id, payment_date);
+create index if not exists idx_payments_installment on public.payments(installment_id);
 
 -- ------------------------------------------------------------
 -- 4) لوحة الفروع: أرصدة مجمّعة تُقرأ بسرعة

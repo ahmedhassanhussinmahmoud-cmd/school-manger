@@ -938,6 +938,7 @@ def payment_create(user: dict, form: dict) -> dict:
         "school_id": installment["school_id"],
         "branch_id": installment["branch_id"],
         "student_id": installment["student_id"],
+        "installment_id": installment_id,
         "receipt_no": _receipt_no(),
         "amount": amount,
         "method": method,
@@ -992,20 +993,30 @@ def payment_cancel(user: dict, payment_id: str) -> None:
     if payment.get("is_cancelled"):
         raise ServiceError("الدفعة ملغاة أصلًا.")
 
+    linked_id = payment.get("installment_id")
+    if not linked_id:
+        raise ServiceError(
+            "هذه الدفعة قديمة ولا ترتبط بقسط. راجع القسط وعدّل المبلغ يدويًا."
+        )
+
+    target = _rows(_db().table("installments").select("id, amount, paid_amount")
+                   .eq("id", linked_id).limit(1).execute())
+    if not target:
+        raise ServiceError("القسط المرتبط بهذه الدفعة غير موجود.")
+
     _db().table("payments").update({"is_cancelled": True}).eq("id", payment_id).execute()
-    linked = _rows(_db().table("installments").select("id, amount, paid_amount")
-                   .eq("student_id", payment["student_id"])
-                   .eq("branch_id", payment["branch_id"])
-                   .order("due_date", desc=True).execute())
-    for inst in linked:
-        if _money(inst["paid_amount"]) >= _money(payment["amount"]):
-            new_paid = max(_money(inst["paid_amount"]) - _money(payment["amount"]), 0.0)
-            new_status = "paid" if new_paid >= _money(inst["amount"]) else ("partial" if new_paid else "unpaid")
-            _db().table("installments").update({
-                "paid_amount": new_paid,
-                "status": new_status,
-            }).eq("id", inst["id"]).execute()
-            break
+
+    # المدفوع الصحيح = مجموع الدفعات السارية على هذا القسط فقط
+    active = _rows(_db().table("payments").select("amount")
+                   .eq("installment_id", linked_id)
+                   .eq("is_cancelled", False).execute())
+    new_paid = sum(_money(row.get("amount")) for row in active)
+    total = _money(target[0]["amount"])
+    new_status = "paid" if new_paid >= total else ("partial" if new_paid > 0 else "unpaid")
+    _db().table("installments").update({
+        "paid_amount": new_paid,
+        "status": new_status,
+    }).eq("id", linked_id).execute()
 
 
 # ---------------------------------------------------------------------------
@@ -1172,10 +1183,23 @@ def user_update(user: dict, user_id: str, form: dict) -> dict:
     else:
         school_id = None
         branch_id = None
+
+    # مدير المدرسة يعمل داخل مدرسته فقط: لا ينقل مستخدمًا خارجها
+    if user["role"] == "school_admin":
+        if not user.get("school_id"):
+            raise ServiceError("حسابك غير مربوط بمدرسة.")
+        if school_id != user["school_id"]:
+            raise ServiceError("لا يمكنك نقل مستخدم إلى مدرسة أخرى.")
+        school_id = user["school_id"]
+    elif school_id not in {s["id"] for s in visible_schools(user)}:
+        raise ServiceError("المدرسة غير موجودة أو خارج نطاقك.")
+
     if role == "branch_manager":
         branch_id = (form.get("branch_id") or "") or None
         if not branch_id:
             raise ServiceError("مدير الفرع يحتاج فرعًا محددًا.")
+        if branch_id not in {b["id"] for b in _scope_branches(user)}:
+            raise ServiceError("الفرع لا يتبع مدرستك.")
     elif role != "branch_manager":
         branch_id = None
 
